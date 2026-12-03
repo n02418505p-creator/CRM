@@ -9,6 +9,11 @@ from . import services
 from .models import Complaint
 
 OPEN = [Complaint.Status.NEW, Complaint.Status.IN_PROGRESS]
+PLURALS = {
+    Complaint.CaseType.COMPLAINT: "Complaints",
+    Complaint.CaseType.ENQUIRY: "Enquiries",
+    Complaint.CaseType.APPLICATION: "Applications",
+}
 
 
 def _aware(d):
@@ -76,6 +81,7 @@ def build(case_type, period, value=None):
     start, end, label = period_bounds(period, value)
     target = settings.COMPLAINT_TARGET_DAYS
     is_enquiry = case_type == Complaint.CaseType.ENQUIRY
+    is_application = case_type == Complaint.CaseType.APPLICATION
     cases = Complaint.objects.filter(case_type=case_type).select_related("assigned_to")
     received = list(cases.filter(date_received__gte=_aware(start), date_received__lt=_aware(end)).order_by("date_received"))
     resolved = list(cases.filter(resolution_date__gte=start, resolution_date__lt=end))
@@ -111,7 +117,10 @@ def build(case_type, period, value=None):
     by_handler = sorted(people.values(), key=lambda r: -r["received"])
 
     extra = []
-    if is_enquiry:
+    if is_application:
+        extra.append(("By account type", _counter_rows(Counter(c.account_type or "Not given" for c in received), n)))
+        extra.append(("By exchange", _counter_rows(Counter(c.exchange or "Not given" for c in received), n)))
+    elif is_enquiry:
         extra.append(("By service", _counter_rows(Counter(c.service or "Not given" for c in received), n)))
         extra.append(("By enquiry type", _counter_rows(Counter(c.get_enquiry_type_display() or "Not given" for c in received), n)))
         extra.append(("By division", _counter_rows(Counter(c.get_division_display() or "Not given" for c in received), n)))
@@ -123,7 +132,9 @@ def build(case_type, period, value=None):
     return {
         "case_type": case_type,
         "is_enquiry": is_enquiry,
-        "noun_plural": "Enquiries" if is_enquiry else "Complaints",
+        "is_application": is_application,
+        "about_label": "Account" if is_application else "About" if is_enquiry else "Nature of the complaint",
+        "noun_plural": PLURALS[case_type],
         "period": period,
         "period_name": "Monthly" if period == "monthly" else "Weekly",
         "value": value or start.isoformat(),

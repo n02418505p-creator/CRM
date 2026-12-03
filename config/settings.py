@@ -29,6 +29,8 @@ BRAND_ICON_BASE = os.environ.get("BRAND_ICON_BASE", "https://mmccapitalzim.com/i
 
 # Emails to clients are sent through the website server (see website/public_html/complaints-mail.php).
 MAIL_RELAY_URL = os.environ.get("MAIL_RELAY_URL", "https://www.mmccapitalzim.com/complaints-mail.php")
+# Application documents stay on the website server; the CRM fetches them through this script.
+DOCUMENTS_URL = os.environ.get("DOCUMENTS_URL", "https://www.mmccapitalzim.com/complaints-file.php")
 # Where client replies go: the team inbox, plus the address that files replies into the portal.
 COMPLAINTS_REPLY_TO = [
     a.strip()

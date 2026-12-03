@@ -7,7 +7,9 @@ from django.utils import timezone
 
 REFERENCE_PATTERN = re.compile(r"^CMP-\d{8}-[0-9A-F]{6}$")
 ENQUIRY_REFERENCE_PATTERN = re.compile(r"^ENQ-\d{8}-[0-9A-F]{6}$")
-REFERENCE_SEARCH = re.compile(r"(?:CMP|ENQ)-\d{8}-[0-9A-F]{6}", re.IGNORECASE)
+# Account applications keep the website's own reference, e.g. APP-20261203-101834-1033
+APPLICATION_REFERENCE_PATTERN = re.compile(r"^APP-\d{8}-\d{6}-[0-9A-F]{4}$")
+REFERENCE_SEARCH = re.compile(r"(?:CMP|ENQ)-\d{8}-[0-9A-F]{6}|APP-\d{8}-\d{6}-[0-9A-F]{4}", re.IGNORECASE)
 
 
 def generate_reference():
@@ -20,12 +22,18 @@ def generate_enquiry_reference():
     return "ENQ-" + generate_reference()[4:]
 
 
+def generate_application_reference():
+    """e.g. APP-20261203-101834-1A2B (same format as the website's application form)."""
+    return f"APP-{timezone.localtime():%Y%m%d-%H%M%S}-{secrets.token_hex(2).upper()}"
+
+
 class Complaint(models.Model):
     """One case in the CRM: a complaint, or an enquiry (a client question)."""
 
     class CaseType(models.TextChoices):
         COMPLAINT = "complaint", "Complaint"
         ENQUIRY = "enquiry", "Enquiry"
+        APPLICATION = "application", "Account application"
 
     class Status(models.TextChoices):
         NEW = "new", "New"
@@ -62,7 +70,11 @@ class Complaint(models.Model):
     service = models.CharField("service", max_length=120, blank=True)
     organisation = models.CharField(max_length=160, blank=True)
     source_page = models.CharField("sent from page", max_length=200, blank=True)
-    nature_of_complaint = models.TextField("nature of the complaint")
+    # Account applications
+    account_type = models.CharField("account type", max_length=60, blank=True)
+    exchange = models.CharField(max_length=30, blank=True)
+    documents = models.JSONField(default=list, blank=True)
+    nature_of_complaint = models.TextField("nature of the complaint", blank=True)
     staff_member_involved = models.CharField("staff member involved", max_length=150, blank=True)
     action_taken = models.TextField("action taken", blank=True)
     resolution_date = models.DateField("resolution date", null=True, blank=True)
@@ -87,6 +99,7 @@ class Complaint(models.Model):
         permissions = [
             ("handle_complaints", "Can work on complaints"),
             ("handle_enquiries", "Can work on enquiries"),
+            ("handle_applications", "Can work on account applications"),
         ]
 
     def __str__(self):
@@ -97,7 +110,13 @@ class Complaint(models.Model):
         return self.case_type == self.CaseType.ENQUIRY
 
     @property
+    def is_application(self):
+        return self.case_type == self.CaseType.APPLICATION
+
+    @property
     def noun(self):
+        if self.is_application:
+            return "application"
         return "enquiry" if self.is_enquiry else "complaint"
 
     @property
@@ -106,7 +125,24 @@ class Complaint(models.Model):
 
     @property
     def details_label(self):
+        if self.is_application:
+            return "Message from the applicant"
         return "Message" if self.is_enquiry else "Nature of the complaint"
+
+    @property
+    def about(self):
+        """A one-line summary used in lists and reports."""
+        if self.is_application:
+            parts = [self.account_type and f"{self.account_type} account", self.exchange]
+            return " · ".join(p for p in parts if p) or "Account application"
+        if self.is_enquiry:
+            return self.service or self.subject or "General enquiry"
+        return self.subject or self.nature_of_complaint
+
+    @property
+    def document_list(self):
+        docs = [d for d in (self.documents or []) if isinstance(d, dict)]
+        return [dict(d, index=i) for i, d in enumerate(docs)]
 
     @property
     def service_description(self):
@@ -141,8 +177,11 @@ class Complaint(models.Model):
         return self.is_open and (self.days_open() or 0) > settings.COMPLAINT_TARGET_DAYS
 
     def save(self, *args, **kwargs):
-        if self.is_enquiry and self._state.adding and self.reference.startswith("CMP-"):
-            self.reference = "ENQ-" + self.reference[4:]
+        if self._state.adding and self.reference.startswith("CMP-"):
+            if self.is_enquiry:
+                self.reference = "ENQ-" + self.reference[4:]
+            elif self.is_application:
+                self.reference = generate_application_reference()
         # Stamp the resolution date automatically when a complaint is resolved/closed.
         if not self.is_open and self.resolution_date is None:
             self.resolution_date = timezone.localdate()

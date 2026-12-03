@@ -19,9 +19,12 @@ Previous updates
 {{ e.message }}
 {% endfor %}{% endif %}
 
-Your {{ c.noun }}{% if c.is_enquiry and c.service %} about {{ c.service }}{% elif c.subject %} "{{ c.subject }}"{% endif %} (received {{ c.date_received|date:"j F Y" }}):
+{% if c.is_application %}Your account opening application ({{ c.about }}, received {{ c.date_received|date:"j F Y" }}){% if c.document_list %} with these documents:{% for d in c.document_list %}
+- {{ d.name }}{% endfor %}{% else %}.{% endif %}{% if c.nature_of_complaint %}
+{{ c.nature_of_complaint }}{% endif %}
+{% else %}Your {{ c.noun }}{% if c.is_enquiry and c.service %} about {{ c.service }}{% elif c.subject %} "{{ c.subject }}"{% endif %} (received {{ c.date_received|date:"j F Y" }}):
 {{ c.nature_of_complaint }}
-
+{% endif %}
 Please quote {{ c.reference }} in any correspondence about this {{ c.noun }}. If you have anything to add, simply reply to this email.
 
 Kind regards,

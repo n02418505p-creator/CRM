@@ -173,10 +173,13 @@ def render(report, generated_by):
 
     # Every case received in the period
     story.append(_p(f"{report['noun_plural']} received ({len(report['cases'])})", s["h2"]))
-    about = "About" if report["is_enquiry"] else "Nature of the complaint"
+    about = report["about_label"]
     rows = [["Reference", "Received", "Client", about, "Handled by", "Status", "Days"]]
     for c in report["cases"]:
-        detail = c.service or c.subject if report["is_enquiry"] else c.nature_of_complaint
+        if report["is_application"]:
+            detail = c.about + (f" – {len(c.documents or [])} document(s)" if c.documents else "")
+        else:
+            detail = c.service or c.subject if report["is_enquiry"] else c.nature_of_complaint
         rows.append([
             _p(c.reference, s["cell"]),
             _p(timezone.localtime(c.date_received).strftime("%d %b %H:%M"), s["cell"]),

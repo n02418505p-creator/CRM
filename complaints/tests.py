@@ -619,3 +619,132 @@ class AdminTests(TestCase):
 
     def test_portal_pages_have_mmc_icon(self):
         self.assertContains(self.client.get("/login/"), "favicon_io/favicon-32x32.png")
+
+
+APPLICATION = {
+    "reference": "APP-20261203-101834-1A2B",
+    "submitted_at": "2026-12-03T10:18:34+02:00",
+    "client_name": "Rudo Chikwanha",
+    "email_address": "rudo@example.com",
+    "phone_number": "+263 77 000 0000",
+    "account_type": "Individual",
+    "exchange": "ZSE & VFEX",
+    "message": "Please open my account.",
+    "documents": [
+        {"name": "ID copy.pdf", "stored": "01-id-copy.pdf", "size": 120000, "mime": "application/pdf"},
+        {"name": "proof.jpg", "stored": "../../etc/passwd", "size": 2000, "mime": "image/jpeg"},
+    ],
+}
+
+
+@override_settings(COMPLAINTS_API_KEY=API_KEY, DOCUMENTS_URL="https://files.example.com/complaints-file.php")
+class ApplicationTests(TestCase):
+    def setUp(self):
+        self.desk = make_handler("desk", "Trading desk")
+        self.handler = make_handler("handler")
+        self.boss = make_handler("boss", "Administrators")
+
+    def post(self, data):
+        return self.client.post("/api/applications/", data=json.dumps(data), content_type="application/json",
+                                HTTP_X_API_KEY=API_KEY)
+
+    def test_api_creates_application_with_documents(self):
+        resp = self.post(APPLICATION)
+        self.assertEqual(resp.status_code, 201)
+        app = Complaint.objects.get()
+        self.assertEqual(app.reference, APPLICATION["reference"])
+        self.assertTrue(app.is_application)
+        self.assertEqual(app.noun, "application")
+        self.assertEqual(app.about, "Individual account · ZSE & VFEX")
+        self.assertEqual([d["stored"] for d in app.documents], ["01-id-copy.pdf", ""])  # unsafe name dropped
+        recipients = set(Notification.objects.values_list("recipient__username", flat=True))
+        self.assertEqual(recipients, {"desk", "boss"})
+        self.assertEqual(self.post(APPLICATION).json()["duplicate"], True)
+        self.assertEqual(Complaint.objects.count(), 1)
+
+    def test_api_rejects_bad_reference_and_key(self):
+        self.assertEqual(self.post(dict(APPLICATION, reference="CMP-20261118-ABC123")).status_code, 400)
+        resp = self.client.post("/api/applications/", data=json.dumps(APPLICATION), content_type="application/json",
+                                HTTP_X_API_KEY="nope")
+        self.assertEqual(resp.status_code, 401)
+
+    def test_roles(self):
+        self.post(APPLICATION)
+        app = Complaint.objects.get()
+        detail = reverse("portal:detail", args=[app.reference])
+        self.client.force_login(self.desk)
+        self.assertEqual(self.client.get("/applications/").status_code, 200)
+        self.assertEqual(self.client.get("/complaints/").status_code, 403)
+        page = self.client.get(detail)
+        self.assertContains(page, "ID copy.pdf")
+        self.assertContains(page, reverse("portal:document", args=[app.reference, 0]))
+        self.assertContains(page, "Sent by email only")
+        dash = self.client.get("/")
+        self.assertContains(dash, "Open applications")
+        self.assertNotContains(dash, 'href="/complaints/new/"')
+        self.assertEqual(dash.context["role_label"], "Trading desk")
+        self.assertEqual(self.client.get("/complaints/new/").status_code, 403)
+        self.assertEqual(self.client.get("/reports/?type=application").context["report"]["noun_plural"], "Applications")
+        self.assertEqual(self.client.get(reverse("portal:report_pdf") + "?type=application").status_code, 200)
+        self.client.force_login(self.handler)
+        self.assertEqual(self.client.get("/applications/").status_code, 403)
+        self.assertEqual(self.client.get(detail).status_code, 403)
+        self.assertEqual(self.client.get(reverse("portal:document", args=[app.reference, 0])).status_code, 403)
+        self.client.force_login(self.boss)
+        self.assertEqual(self.client.get("/applications/?account_type=Individual").context["total"], 1)
+        self.assertEqual(self.client.get("/applications/?exchange=VFEX").context["total"], 0)
+
+    def test_document_is_fetched_from_the_website(self):
+        from unittest import mock
+
+        self.post(APPLICATION)
+        app = Complaint.objects.get()
+        self.client.force_login(self.desk)
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self, n=-1):
+                return b"%PDF-1.4 test"
+
+        with mock.patch("urllib.request.urlopen", return_value=FakeResponse()) as urlopen:
+            resp = self.client.get(reverse("portal:document", args=[app.reference, 0]))
+        sent = urlopen.call_args[0][0]
+        self.assertEqual(sent.full_url, "https://files.example.com/complaints-file.php")
+        self.assertEqual(json.loads(sent.data), {"reference": app.reference, "file": "01-id-copy.pdf"})
+        self.assertEqual(sent.get_header("X-api-key"), API_KEY)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "application/pdf")
+        self.assertTrue(resp["Content-Disposition"].startswith("inline"))
+        self.assertEqual(resp.content, b"%PDF-1.4 test")
+        with mock.patch("urllib.request.urlopen", return_value=FakeResponse()):
+            resp = self.client.get(reverse("portal:document", args=[app.reference, 0]) + "?download=1")
+        self.assertTrue(resp["Content-Disposition"].startswith("attachment"))
+        # A document that was only emailed goes back to the page with a message.
+        resp = self.client.get(reverse("portal:document", args=[app.reference, 1]))
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(self.client.get(reverse("portal:document", args=[app.reference, 9])).status_code, 404)
+
+    def test_status_email_mentions_documents(self):
+        from . import services
+
+        self.post(APPLICATION)
+        app = Complaint.objects.get()
+        sent, _ = services.email_client(app, "We are reviewing your documents.", self.desk)
+        self.assertTrue(sent)
+        body = mail.outbox[-1].body
+        self.assertIn("Your account opening application (Individual account · ZSE & VFEX", body)
+        self.assertIn("- ID copy.pdf", body)
+        self.assertIn("Update on your application APP-20261203-101834-1A2B", mail.outbox[-1].subject)
+
+    def test_reply_matches_application_reference(self):
+        self.post(APPLICATION)
+        resp = self.client.post("/api/complaints/inbound/", data=json.dumps({
+            "from_email": "rudo@example.com", "from_name": "Rudo", "subject": "Re: APP-20261203-101834-1A2B",
+            "text": "Here is my proof of residence.", "message_id": "<m1@example.com>",
+        }), content_type="application/json", HTTP_X_API_KEY=API_KEY)
+        self.assertTrue(resp.json()["matched"])

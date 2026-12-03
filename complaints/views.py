@@ -8,7 +8,7 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -52,6 +52,7 @@ def dashboard(request):
     qs = everything
     enquiries = everything.filter(case_type=Complaint.CaseType.ENQUIRY)
     complaints_only = everything.filter(case_type=Complaint.CaseType.COMPLAINT)
+    applications = everything.filter(case_type=Complaint.CaseType.APPLICATION)
     open_qs = qs.filter(status__in=OPEN)
     overdue_cutoff = timezone.now() - timedelta(days=settings.COMPLAINT_TARGET_DAYS)
 
@@ -87,7 +88,10 @@ def dashboard(request):
         "greeting": "Good morning" if hour < 12 else "Good afternoon" if hour < 17 else "Good evening",
         "can_complaints": Complaint.CaseType.COMPLAINT in types,
         "can_enquiries": Complaint.CaseType.ENQUIRY in types,
+        "can_applications": Complaint.CaseType.APPLICATION in types,
         "stats": {
+            "open_applications": applications.filter(status__in=OPEN).count(),
+            "new_applications": applications.filter(status=Complaint.Status.NEW).count(),
             "open": complaints_only.filter(status__in=OPEN).count(),
             "new": complaints_only.filter(status=Complaint.Status.NEW).count(),
             "overdue": open_qs.filter(date_received__lt=overdue_cutoff).count(),
@@ -108,6 +112,13 @@ def dashboard(request):
             .annotate(n=Count("id"))
             .order_by("-n")[:6]
         ),
+        "applications_by_type": list(
+            applications.filter(date_received__gte=timezone.now() - timedelta(days=90))
+            .exclude(account_type="")
+            .values("account_type")
+            .annotate(n=Count("id"))
+            .order_by("-n")[:6]
+        ),
         "recent": everything.select_related("assigned_to")[:8],
         "my_open": everything.filter(status__in=OPEN, assigned_to=request.user).select_related("assigned_to")[:6],
     }
@@ -119,7 +130,7 @@ def _filtered(request, case_type=None):
     case_type = case_type or request.GET.get("type", "")
     if case_type in Complaint.CaseType.values:
         qs = qs.filter(case_type=case_type)
-    f = {k: request.GET.get(k, "").strip() for k in ("q", "status", "assigned", "source", "from", "to", "enquiry_type", "division", "service")}
+    f = {k: request.GET.get(k, "").strip() for k in ("q", "status", "assigned", "source", "from", "to", "enquiry_type", "division", "service", "account_type", "exchange")}
     if f["q"]:
         q = f["q"]
         qs = qs.filter(
@@ -127,6 +138,7 @@ def _filtered(request, case_type=None):
             | Q(email_address__icontains=q) | Q(nature_of_complaint__icontains=q)
             | Q(staff_member_involved__icontains=q) | Q(remarks__icontains=q) | Q(action_taken__icontains=q)
             | Q(subject__icontains=q) | Q(service__icontains=q) | Q(organisation__icontains=q)
+            | Q(account_type__icontains=q) | Q(exchange__icontains=q)
         )
     if f["status"] == "open":
         qs = qs.filter(status__in=OPEN)
@@ -148,6 +160,10 @@ def _filtered(request, case_type=None):
         qs = qs.filter(division=f["division"])
     if f["service"]:
         qs = qs.filter(service__iexact=f["service"])
+    if f["account_type"]:
+        qs = qs.filter(account_type__iexact=f["account_type"])
+    if f["exchange"]:
+        qs = qs.filter(exchange__iexact=f["exchange"])
     for key, op in (("from", "gte"), ("to", "lt")):
         try:
             d = date.fromisoformat(f[key])
@@ -168,6 +184,13 @@ def _case_list(request, case_type):
     export_params = params.copy()
     export_params["type"] = case_type
     is_enquiry = case_type == Complaint.CaseType.ENQUIRY
+    is_application = case_type == Complaint.CaseType.APPLICATION
+    from .documents import ACCOUNT_TYPES, EXCHANGES
+
+    titles = {Complaint.CaseType.COMPLAINT: "Complaints", Complaint.CaseType.ENQUIRY: "Enquiries",
+              Complaint.CaseType.APPLICATION: "Account applications"}
+    urls = {Complaint.CaseType.COMPLAINT: "portal:list", Complaint.CaseType.ENQUIRY: "portal:enquiries",
+            Complaint.CaseType.APPLICATION: "portal:applications"}
     context = {
         "page": page,
         "filters": filters,
@@ -179,8 +202,12 @@ def _case_list(request, case_type):
         "total": page.paginator.count,
         "case_type": case_type,
         "is_enquiry": is_enquiry,
-        "list_title": "Enquiries" if is_enquiry else "Complaints",
-        "list_url": reverse("portal:enquiries" if is_enquiry else "portal:list"),
+        "is_application": is_application,
+        "can_log": case_type in roles.LOGGABLE_TYPES,
+        "list_title": titles[case_type],
+        "list_url": reverse(urls[case_type]),
+        "account_types": ACCOUNT_TYPES,
+        "exchanges": EXCHANGES,
         "enquiry_types": Complaint.EnquiryType.choices,
         "divisions": Complaint.Division.choices,
         "service_groups": [(label, [name for name, _ in items]) for label, items in _service_groups()],
@@ -208,12 +235,51 @@ def enquiry_list(request):
 
 @login_required
 @view_required
+def application_list(request):
+    return _case_list(request, Complaint.CaseType.APPLICATION)
+
+
+@login_required
+@view_required
+def document(request, reference, index):
+    """Open (or download) a document a client uploaded with their account application."""
+    from . import documents
+
+    complaint = get_object_or_404(Complaint, reference=reference)
+    roles.require(request.user, complaint.case_type)
+    docs = complaint.document_list
+    if index >= len(docs):
+        raise Http404
+    doc = docs[index]
+    try:
+        content = documents.fetch(complaint.reference, doc.get("stored", ""))
+    except documents.DocumentUnavailable as exc:
+        messages.error(request, f"{doc.get('name')}: {exc}")
+        return redirect("portal:detail", reference=complaint.reference)
+    name = doc.get("name") or doc.get("stored") or "document"
+    content_type = documents.content_type_for(name)
+    inline = content_type in documents.INLINE_TYPES and not request.GET.get("download")
+    response = HttpResponse(content, content_type=content_type)
+    safe_name = name.replace('"', "").replace("\\", "").replace("\r", "").replace("\n", "")
+    from urllib.parse import quote
+
+    response["Content-Disposition"] = (
+        f'{"inline" if inline else "attachment"}; filename="{safe_name.encode("ascii", "ignore").decode() or "document"}"; '
+        f"filename*=UTF-8''{quote(name)}"
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@login_required
+@view_required
 def export_csv(request):
     if request.GET.get("type") in Complaint.CaseType.values:
         roles.require(request.user, request.GET["type"])
     qs, _ = _filtered(request)
     response = HttpResponse(content_type="text/csv; charset=utf-8")
-    kind = "enquiries" if request.GET.get("type") == "enquiry" else "complaints"
+    kind = {"enquiry": "enquiries", "application": "applications"}.get(request.GET.get("type"), "complaints")
     response["Content-Disposition"] = f'attachment; filename="{kind}-register-{timezone.localdate():%Y-%m-%d}.csv"'
     response.write("﻿")
     writer = csv.writer(response)
@@ -235,7 +301,7 @@ def _email_client(request, complaint, message, acknowledgement=False):
 @login_required
 @permission_required("complaints.add_complaint", raise_exception=True)
 def complaint_new(request):
-    types = roles.allowed_types(request.user)
+    types = roles.loggable_types(request.user)
     if not types:
         raise PermissionDenied
     wanted = request.GET.get("type")
@@ -323,7 +389,7 @@ def complaint_detail(request, reference):
         "details_form": details_form,
         "statuses": Complaint.Status.choices,
         "staff": services.handlers(complaint.case_type),
-        "nav": "enquiries" if complaint.is_enquiry else "list",
+        "nav": "applications" if complaint.is_application else "enquiries" if complaint.is_enquiry else "list",
     }
     return render(request, "portal/complaint_detail.html", context)
 
@@ -398,7 +464,10 @@ def conversation(request, reference):
             "mine": False,
             "who": complaint.client_name,
             "when": complaint.date_received,
-            "text": complaint.nature_of_complaint,
+            "text": complaint.nature_of_complaint or (
+                f"Account opening application: {complaint.about}, {len(complaint.document_list)} document(s) attached."
+                if complaint.is_application else ""
+            ),
             "label": (f"{complaint.noun_title} received via {complaint.get_source_display()}"
                       + (f" · {complaint.subject}" if complaint.subject else "")),
         }
@@ -489,7 +558,7 @@ def reports(request):
 
     context = {
         "report": report,
-        "types": [(t, "Complaints" if t == Complaint.CaseType.COMPLAINT else "Enquiries") for t in types],
+        "types": [(t, report_lib.PLURALS[t]) for t in types],
         "quick": [
             {"label": lbl, "url": "?" + urlencode({"type": report["case_type"], "period": p, "value": v}),
              "active": p == report["period"] and report_lib.period_bounds(p, v)[0] == report["start"]}

@@ -34,6 +34,8 @@ class EnquiryFieldsMixin:
         obj = super().save(commit=False)
         if obj.case_type == Complaint.CaseType.ENQUIRY:
             obj.apply_service()
+        elif obj.case_type == Complaint.CaseType.APPLICATION:
+            pass
         else:
             obj.enquiry_type = obj.division = obj.service = obj.organisation = ""
         if commit:
@@ -72,6 +74,7 @@ class ComplaintCreateForm(EnquiryFieldsMixin, forms.ModelForm):
     def __init__(self, *args, allowed_types=None, **kwargs):
         super().__init__(*args, **kwargs)
         self._setup_enquiry_fields()
+        self.fields["nature_of_complaint"].required = True
         allowed_types = allowed_types or list(Complaint.CaseType.values)
         self.fields["case_type"].choices = [c for c in Complaint.CaseType.choices if c[0] in allowed_types]
         # Only people who can work on this type of case can be assigned it.
@@ -108,7 +111,7 @@ class DetailsForm(EnquiryFieldsMixin, forms.ModelForm):
         model = Complaint
         fields = [
             "client_name", "phone_number", "email_address", "organisation", "enquiry_type", "service",
-            "subject", "nature_of_complaint", "staff_member_involved",
+            "account_type", "exchange", "subject", "nature_of_complaint", "staff_member_involved",
         ]
         widgets = {"nature_of_complaint": forms.Textarea(attrs={"rows": 5})}
         labels = {"nature_of_complaint": "Details"}
@@ -116,3 +119,15 @@ class DetailsForm(EnquiryFieldsMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._setup_enquiry_fields()
+        from .documents import ACCOUNT_TYPES, EXCHANGES
+
+        is_application = self.instance.case_type == Complaint.CaseType.APPLICATION
+        self.fields["nature_of_complaint"].required = not is_application
+        if is_application:
+            self.fields["nature_of_complaint"].label = "Message from the applicant"
+        for name, options in (("account_type", ACCOUNT_TYPES), ("exchange", EXCHANGES)):
+            current = getattr(self.instance, name, "")
+            choices = [("", "Not given")] + [(o, o) for o in options]
+            if current and current not in options:
+                choices.append((current, current))
+            self.fields[name] = forms.ChoiceField(choices=choices, required=False, label=Complaint._meta.get_field(name).verbose_name.capitalize())

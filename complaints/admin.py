@@ -34,6 +34,9 @@ EXPORT_COLUMNS = [
     ("Division", lambda c: c.get_division_display()),
     ("Service", lambda c: c.service),
     ("Organisation", lambda c: c.organisation),
+    ("Account Type", lambda c: c.account_type),
+    ("Exchange", lambda c: c.exchange),
+    ("Documents", lambda c: "; ".join(d.get("name", "") for d in c.document_list)),
     ("Subject", lambda c: c.subject),
     ("Staff Member Involved", lambda c: c.staff_member_involved),
     ("Action Taken", lambda c: c.action_taken),
@@ -108,6 +111,7 @@ class ComplaintAdmin(admin.ModelAdmin):
         ("Client details", {"fields": ("client_name", "phone_number", "email_address")}),
         ("Details", {"fields": ("subject", "nature_of_complaint", "staff_member_involved")}),
         ("Enquiry", {"fields": ("enquiry_type", "division", "service", "organisation", "source_page"), "classes": ("collapse",)}),
+        ("Account application", {"fields": ("account_type", "exchange", "documents"), "classes": ("collapse",)}),
         (
             "Handling",
             {

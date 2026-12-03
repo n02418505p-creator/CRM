@@ -78,6 +78,14 @@ class PhoneLayoutTests(StaticLiveServerTestCase):
         services.record_new(self.enquiry)
         services.email_client(self.enquiry, "Dear Valued Client,\n\nThank you for your enquiry. A member of our team will call you this week.", self.admin)
         services.record_reply(self.enquiry, "Thank you, mornings are best for me. " * 4, "chipo@example.com", message_id="<m1>")
+        self.application = Complaint.objects.create(
+            case_type="application", reference="APP-20261203-101834-1A2B", client_name="Rudo Chikwanha-Mutasa",
+            email_address="rudo.chikwanha@example-long-domain.co.zw", phone_number="0772 111 222",
+            account_type="Corporate / Institution", exchange="ZSE & VFEX", subject="Account opening application",
+            documents=[{"name": "Certificate of Incorporation and CR14 (certified copy).pdf", "stored": "01-cert.pdf", "size": 2400000},
+                       {"name": "Board resolution.docx", "stored": "", "size": 52000}],
+        )
+        services.record_new(self.application)
         Notification.objects.create(recipient=self.admin, complaint=self.enquiry, kind="reply", message="Chipo Nyathi replied to " + self.enquiry.reference)
 
     def pages(self):
@@ -87,6 +95,9 @@ class PhoneLayoutTests(StaticLiveServerTestCase):
             ("complaints", "/complaints/"),
             ("complaints-filtered", "/complaints/?status=overdue"),
             ("enquiries", "/enquiries/"),
+            ("applications", "/applications/"),
+            ("application-detail", f"/complaints/{self.application.reference}/"),
+            ("report-applications", "/reports/?type=application&period=monthly"),
             ("new-complaint", "/complaints/new/?type=complaint"),
             ("new-enquiry", "/complaints/new/?type=enquiry"),
             ("complaint-detail", f"/complaints/{c}/"),

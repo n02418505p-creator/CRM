@@ -48,6 +48,7 @@
     <section class="card card-pad">
       <p class="eyebrow">{{ c.reference }}</p>
       <dl class="kv kv-compact">
+        {% if c.is_application %}<dt>Account</dt><dd>{{ c.about }}<div class="muted small"><a href="{% url 'portal:detail' c.reference %}#documents">{{ c.document_list|length }} document{{ c.document_list|length|pluralize }}</a></div></dd>{% endif %}
         {% if c.is_enquiry %}<dt>About</dt><dd>{{ c.service|default:"General enquiry" }}{% if c.enquiry_type %}<div class="muted small">{{ c.get_enquiry_type_display }}</div>{% endif %}</dd>{% endif %}
         {% if c.organisation %}<dt>Organisation</dt><dd>{{ c.organisation }}</dd>{% endif %}
         <dt>Status</dt><dd>{% include "portal/_status.html" %}</dd>

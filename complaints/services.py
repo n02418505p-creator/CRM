@@ -177,6 +177,8 @@ def assignment_message(complaint):
 
 
 def acknowledgement_message(complaint):
+    if complaint.is_application:
+        return "Your account opening application has been received and will be reviewed by our trading desk."
     if complaint.is_enquiry:
         return "Your enquiry has been logged and a member of our team will get back to you by email."
     return (
@@ -218,7 +220,7 @@ def strip_quoted(text):
             # "Dear ..." only counts as quoted text if our update wording follows soon after.
             if line.strip().lower().startswith("dear "):
                 following = "\n".join(lines[i + 1:i + 6]).lower()
-                if "your complaint" not in following:
+                if not any(f"your {n}" in following for n in ("complaint", "enquiry", "application", "account opening")):
                     kept.append(line)
                     continue
             break

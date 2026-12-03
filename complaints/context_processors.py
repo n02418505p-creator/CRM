@@ -4,7 +4,7 @@ from django.conf import settings
 def nav_section(request):
     match = getattr(request, "resolver_match", None)
     name = match.url_name if match else ""
-    if name in ("list", "enquiries"):
+    if name in ("list", "enquiries", "applications"):
         # "My open cases" and "Overdue" are filtered views of these lists.
         status, assigned = request.GET.get("status", ""), request.GET.get("assigned", "")
         if status == "overdue":
@@ -12,7 +12,7 @@ def nav_section(request):
         if assigned == "me" and status == "open":
             return "mine"
         return name
-    if name == "detail":
+    if name in ("detail", "document"):
         return "list"
     if name == "reports":
         return "reports"
@@ -39,9 +39,16 @@ def portal(request):
             {
                 "can_complaints": Complaint.CaseType.COMPLAINT in types,
                 "can_enquiries": Complaint.CaseType.ENQUIRY in types,
+                "can_applications": Complaint.CaseType.APPLICATION in types,
+                "can_log": bool(roles.loggable_types(user)),
                 "is_portal_admin": roles.is_admin(user),
                 "role_label": roles.role_label(user),
-                "home_list": "portal:list" if Complaint.CaseType.COMPLAINT in types else "portal:enquiries",
+                "home_list": (
+                    "portal:list" if Complaint.CaseType.COMPLAINT in types
+                    else "portal:enquiries" if Complaint.CaseType.ENQUIRY in types
+                    else "portal:applications" if Complaint.CaseType.APPLICATION in types
+                    else "portal:list"
+                ),
             }
         )
         notes = user.complaint_notifications.select_related("complaint")

@@ -1,8 +1,9 @@
 """Runs on every deploy (see build.sh). Safe to run repeatedly.
 
-Creates/updates the three staff groups:
+Creates/updates the staff groups:
 - Complaint handlers: complaints only
 - Client service: enquiries only
+- Trading desk: account applications only
 - Administrators: everything, including staff accounts
 
 Also creates the first administrator from ADMIN_USERNAME / ADMIN_PASSWORD /
@@ -15,13 +16,14 @@ from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand
 from django.db.models import Q
 
-from complaints.roles import ADMIN_GROUP, CLIENT_SERVICE_GROUP, COMPLAINTS_GROUP
+from complaints.roles import ADMIN_GROUP, CLIENT_SERVICE_GROUP, COMPLAINTS_GROUP, TRADING_GROUP
 
 BASE = ["view_complaint", "add_complaint", "change_complaint"]
 
 GROUPS = {
     COMPLAINTS_GROUP: Q(content_type__app_label="complaints", codename__in=BASE + ["handle_complaints"]),
     CLIENT_SERVICE_GROUP: Q(content_type__app_label="complaints", codename__in=BASE + ["handle_enquiries"]),
+    TRADING_GROUP: Q(content_type__app_label="complaints", codename__in=BASE + ["handle_applications"]),
     ADMIN_GROUP: Q(content_type__app_label="complaints")
     | Q(content_type__app_label="auth", codename__in=[
         "view_user", "add_user", "change_user", "delete_user", "view_group", "change_group",

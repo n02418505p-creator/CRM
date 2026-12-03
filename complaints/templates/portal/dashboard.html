@@ -6,7 +6,7 @@
     <p class="eyebrow">{% now "l j F Y" %}</p>
     <h1>{{ greeting }}, {{ user.first_name|default:user.username }}</h1>
   </div>
-  <a class="btn btn-ghost" href="{% url home_list %}?status=open">View open {% if can_complaints %}complaints{% else %}enquiries{% endif %}</a>
+  <a class="btn btn-ghost" href="{% url home_list %}?status=open">View open {% if can_complaints %}complaints{% elif can_enquiries %}enquiries{% else %}applications{% endif %}</a>
 </div>
 
 <div class="kpis">
@@ -27,7 +27,7 @@
   <div class="card kpi">
     <div class="label">Assigned to me</div>
     <div class="value">{{ stats.mine }}</div>
-    <div class="sub">Open complaints and enquiries</div>
+    <div class="sub">Open cases assigned to you</div>
     <a class="stretched" href="{% url home_list %}?assigned=me&status=open" aria-label="My open cases"></a>
   </div>
   {% if can_enquiries %}
@@ -36,6 +36,14 @@
     <div class="value">{{ stats.open_enquiries }}</div>
     <div class="sub">{{ stats.new_enquiries }} new from clients</div>
     <a class="stretched" href="{% url 'portal:enquiries' %}?status=open" aria-label="Open enquiries"></a>
+  </div>
+  {% endif %}
+  {% if can_applications %}
+  <div class="card kpi {% if not can_complaints and not can_enquiries %}accent{% endif %}">
+    <div class="label">Open applications</div>
+    <div class="value">{{ stats.open_applications }}</div>
+    <div class="sub">{{ stats.new_applications }} new account application{{ stats.new_applications|pluralize }}</div>
+    <a class="stretched" href="{% url 'portal:applications' %}?status=open" aria-label="Open applications"></a>
   </div>
   {% endif %}
   {% if can_complaints %}
@@ -63,7 +71,7 @@
             <td data-label="Status">{% include "portal/_status.html" %}</td>
           </tr>
         {% empty %}
-          <tr><td colspan="5" class="empty">No complaints yet.</td></tr>
+          <tr><td colspan="5" class="empty">No cases yet.</td></tr>
         {% endfor %}
         </tbody>
       </table>
@@ -92,6 +100,21 @@
         <a class="bar-row" href="{% url 'portal:enquiries' %}?service={{ s.service|urlencode }}">
           <span style="font-size:.82rem">{{ s.service }}</span>
           <span class="bar"><span class="s-in_progress" style="width:{% widthratio s.n enquiries_by_service.0.n 100 %}%"></span></span>
+          <strong style="text-align:right">{{ s.n }}</strong>
+        </a>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+    {% if can_applications and applications_by_type %}
+    <section class="card card-pad">
+      <h2 style="margin-bottom:1rem">Applications by account type</h2>
+      <p class="muted small" style="margin:-.6rem 0 .8rem">Last 90 days</p>
+      <div class="bars">
+        {% for s in applications_by_type %}
+        <a class="bar-row" href="{% url 'portal:applications' %}?account_type={{ s.account_type|urlencode }}">
+          <span style="font-size:.82rem">{{ s.account_type }}</span>
+          <span class="bar"><span class="s-new" style="width:{% widthratio s.n applications_by_type.0.n 100 %}%"></span></span>
           <strong style="text-align:right">{{ s.n }}</strong>
         </a>
         {% endfor %}
@@ -128,7 +151,7 @@
         <tr data-href="{% url 'portal:detail' c.reference %}">
           <td data-label="Reference" class="ref"><a href="{% url 'portal:detail' c.reference %}">{{ c.reference }}</a></td>
           <td data-label="Client">{{ c.client_name }}</td>
-          <td data-label="Details" class="clip"><span class="tag">{{ c.noun_title }}</span> {{ c.subject|default:c.nature_of_complaint|truncatechars:90 }}</td>
+          <td data-label="Details" class="clip"><span class="tag">{{ c.noun_title }}</span> {% if c.is_application %}{{ c.about }}{% else %}{{ c.subject|default:c.nature_of_complaint|truncatechars:90 }}{% endif %}</td>
           <td data-label="Days open">{{ c.days_open }}</td>
           <td data-label="Status">{% include "portal/_status.html" %}</td>
         </tr>

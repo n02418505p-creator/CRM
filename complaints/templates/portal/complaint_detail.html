@@ -1,7 +1,7 @@
 {% extends "portal/base.html" %}
 {% block title %}{{ c.reference }}{% endblock %}
 {% block content %}
-<p class="small" style="margin:0 0 .8rem">{% if c.is_enquiry %}<a href="{% url 'portal:enquiries' %}">← All enquiries</a>{% else %}<a href="{% url 'portal:list' %}">← All complaints</a>{% endif %}</p>
+<p class="small" style="margin:0 0 .8rem">{% if c.is_application %}<a href="{% url 'portal:applications' %}">← All applications</a>{% elif c.is_enquiry %}<a href="{% url 'portal:enquiries' %}">← All enquiries</a>{% else %}<a href="{% url 'portal:list' %}">← All complaints</a>{% endif %}</p>
 
 <div class="detail-head">
   <div>
@@ -32,6 +32,40 @@
       </div>
     </section>
     {% endif %}
+    {% if c.is_application %}
+    <section class="card card-pad about-card">
+      <p class="eyebrow">Account opening application{% if c.exchange %} · {{ c.exchange }}{% endif %}</p>
+      <h2>{{ c.account_type|default:"Account" }} account</h2>
+      <div class="about-meta">
+        {% if c.exchange %}<span><strong>Exchange</strong> {{ c.exchange }}</span>{% endif %}
+        {% if c.phone_number %}<span><strong>Telephone</strong> <a href="tel:{{ c.phone_number|cut:' ' }}">{{ c.phone_number }}</a></span>{% endif %}
+        {% if c.source_page %}<span><strong>Sent from</strong> {{ c.source_page }}</span>{% endif %}
+      </div>
+    </section>
+    <section class="card card-pad" id="documents">
+      <h2 style="margin-bottom:.8rem">Documents ({{ c.document_list|length }})</h2>
+      {% if c.document_list %}
+      <ul class="doc-list">
+        {% for d in c.document_list %}
+        <li class="doc">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+          <div class="doc-name"><strong>{{ d.name }}</strong>{% if d.size %}<span class="muted small">{{ d.size|filesizeformat }}</span>{% endif %}</div>
+          {% if d.stored %}
+          <span class="doc-actions">
+            <a class="btn btn-ghost btn-sm" href="{% url 'portal:document' c.reference d.index %}" target="_blank" rel="noopener">View</a>
+            <a class="btn btn-ghost btn-sm" href="{% url 'portal:document' c.reference d.index %}?download=1">Download</a>
+          </span>
+          {% else %}
+          <span class="muted small">Sent by email only</span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted small" style="margin:0">No documents are stored for this application. Check the email sent to the research inbox when it was submitted.</p>
+      {% endif %}
+    </section>
+    {% endif %}
     <section class="card card-pad">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
         <h2>{{ c.noun_title }}</h2>
@@ -41,10 +75,11 @@
         {% if c.organisation %}<dt>Organisation</dt><dd>{{ c.organisation }}</dd>{% endif %}
         <dt>Phone number</dt><dd>{% if c.phone_number %}<a href="tel:{{ c.phone_number|cut:' ' }}">{{ c.phone_number }}</a>{% else %}—{% endif %}</dd>
         <dt>Email address</dt><dd>{% if c.email_address %}<a href="mailto:{{ c.email_address }}?subject={{ c.reference|urlencode }}">{{ c.email_address }}</a>{% else %}—{% endif %}</dd>
-        {% if not c.is_enquiry or c.staff_member_involved %}<dt>Staff member involved</dt><dd>{{ c.staff_member_involved|default:"—" }}</dd>{% endif %}
+        {% if c.is_application %}<dt>Account type</dt><dd>{{ c.account_type|default:"—" }}</dd><dt>Exchange</dt><dd>{{ c.exchange|default:"—" }}</dd>{% endif %}
+        {% if c.case_type == "complaint" or c.staff_member_involved %}<dt>Staff member involved</dt><dd>{{ c.staff_member_involved|default:"—" }}</dd>{% endif %}
         {% if c.is_enquiry %}<dt>About</dt><dd>{{ c.service|default:"—" }}{% if c.enquiry_type %} <span class="tag">{{ c.get_enquiry_type_display }}</span>{% endif %}</dd>{% endif %}
         {% if c.subject %}<dt>Subject</dt><dd>{{ c.subject }}</dd>{% endif %}
-        <dt>{{ c.details_label }}</dt><dd><p class="prose">{{ c.nature_of_complaint }}</p></dd>
+        <dt>{{ c.details_label }}</dt><dd><p class="prose">{{ c.nature_of_complaint|default:"—" }}</p></dd>
       </dl>
       {% if can_change %}
       <details class="edit" style="margin-top:1rem" {% if details_form.errors %}open{% endif %}>
@@ -60,7 +95,12 @@
             {% include "portal/_field.html" with field=details_form.service %}
             {% include "portal/_field.html" with field=details_form.enquiry_type %}
             {% endif %}
+            {% if c.is_application %}
+            {% include "portal/_field.html" with field=details_form.account_type %}
+            {% include "portal/_field.html" with field=details_form.exchange %}
+            {% else %}
             {% include "portal/_field.html" with field=details_form.staff_member_involved full=1 %}
+            {% endif %}
             {% include "portal/_field.html" with field=details_form.subject full=1 %}
             {% include "portal/_field.html" with field=details_form.nature_of_complaint full=1 %}
           </div>

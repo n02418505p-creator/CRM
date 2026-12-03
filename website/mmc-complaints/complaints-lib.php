@@ -118,13 +118,23 @@ function mmc_mail(string $to, string $subject, string $body, ?string $replyTo = 
 
 function mmc_complaint_summary(array $p): string
 {
-    return "Reference:              {$p['reference']}\n"
-        . "Date received:          " . date('j F Y, H:i', strtotime($p['submitted_at'])) . "\n"
-        . "Client name:            {$p['client_name']}\n"
-        . "Phone number:           {$p['phone_number']}\n"
-        . "Email address:          {$p['email_address']}\n"
-        . "Staff member involved:  " . ($p['staff_member_involved'] !== '' ? $p['staff_member_involved'] : '(not given)') . "\n\n"
-        . "Nature of the complaint:\n{$p['nature_of_complaint']}\n";
+    $v = fn(string $k): string => (string) ($p[$k] ?? '');
+    $text = "Reference:              {$v('reference')}\n"
+        . "Date received:          " . date('j F Y, H:i', strtotime($v('submitted_at')) ?: time()) . "\n"
+        . "Client name:            {$v('client_name')}\n"
+        . "Phone number:           {$v('phone_number')}\n"
+        . "Email address:          {$v('email_address')}\n";
+    if (isset($p['account_type'])) {
+        return $text . "Account type:           {$v('account_type')}\n"
+            . "Exchange:               {$v('exchange')}\n"
+            . "Documents:              " . count($p['documents'] ?? []) . "\n\n{$v('message')}\n";
+    }
+    if (isset($p['message'])) {
+        return $text . "Subject:                {$v('subject')}\n\n{$v('message')}\n";
+    }
+    return $text
+        . "Staff member involved:  " . ($v('staff_member_involved') !== '' ? $v('staff_member_involved') : '(not given)') . "\n\n"
+        . "Nature of the complaint:\n{$v('nature_of_complaint')}\n";
 }
 
 function mmc_alert_team(array $payload, string $note): void
