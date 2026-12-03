@@ -521,7 +521,7 @@ class ReportTests(TestCase):
         self.assertContains(page, "By service")
         self.client.force_login(self.boss)
         self.assertEqual(self.client.get("/reports/?type=complaint").context["report"]["case_type"], "complaint")
-        self.assertEqual(len(self.client.get("/reports/").context["types"]), 2)
+        self.assertEqual(len(self.client.get("/reports/").context["types"]), 3)  # complaints, enquiries, applications
         pdf = self.client.get("/reports/report.pdf?type=enquiry&period=monthly")
         self.assertTrue(pdf.content.startswith(b"%PDF"))
 
