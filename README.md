@@ -29,6 +29,7 @@ MMC Capital's client relations system for **complaints**, **enquiries** and **ac
 - **Account applications:** keep the website's reference `APP-YYYYMMDD-HHMMSS-XXXX` and record the account type, exchange (ZSE, VFEX or both), the applicant's message and the uploaded documents. Staff **View** or **Download** each document from the case page; the files stay in a private folder on the website server and are fetched by the CRM only for signed-in staff with access.
 - **Statuses:** New → In progress → Resolved → Closed. The resolution date is filled in automatically, and a case open longer than 14 days is flagged **overdue**.
 - **Logging a case:** staff log phone, email and walk-in cases in the portal, choosing the service for enquiries.
+- **Deleting:** administrators can delete any complaint, enquiry or application from its page (**Delete …**, then confirm). Its history and notifications go with it, and for an application its stored documents are removed from the website server.
 
 **Portal**
 - **Dashboard:** open, overdue and assigned-to-me counts, cases by status, a six-month trend, enquiries by service, and the latest and my-open cases.
