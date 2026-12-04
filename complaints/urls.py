@@ -12,6 +12,7 @@ urlpatterns = [
     path("applications/", views.application_list, name="applications"),
     path("complaints/export.csv", views.export_csv, name="export"),
     path("complaints/<str:reference>/", views.complaint_detail, name="detail"),
+    path("complaints/<str:reference>/delete/", views.complaint_delete, name="delete"),
     path("complaints/<str:reference>/documents/<int:index>/", views.document, name="document"),
     path("complaints/<str:reference>/conversation/", views.conversation, name="conversation"),
     path("complaints/<str:reference>/conversation.json", views.conversation_feed, name="conversation_feed"),

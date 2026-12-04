@@ -97,6 +97,7 @@ class PhoneLayoutTests(StaticLiveServerTestCase):
             ("enquiries", "/enquiries/"),
             ("applications", "/applications/"),
             ("application-detail", f"/complaints/{self.application.reference}/"),
+            ("delete-application", f"/complaints/{self.application.reference}/delete/"),
             ("report-applications", "/reports/?type=application&period=monthly"),
             ("new-complaint", "/complaints/new/?type=complaint"),
             ("new-enquiry", "/complaints/new/?type=enquiry"),

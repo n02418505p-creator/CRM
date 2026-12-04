@@ -1,0 +1,22 @@
+{% extends "portal/base.html" %}
+{% block title %}Delete {{ c.reference }}{% endblock %}
+{% block content %}
+<p class="small" style="margin:0 0 .8rem"><a href="{% url 'portal:detail' c.reference %}">← Back to {{ c.reference }}</a></p>
+<section class="card card-pad delete-card">
+  <p class="eyebrow">Delete {{ c.noun }}</p>
+  <h1>Delete {{ c.reference }}?</h1>
+  <p>This permanently removes the {{ c.noun }} from the MMC CRM. It cannot be undone.</p>
+  <dl class="kv">
+    <dt>Client</dt><dd>{{ c.client_name }}{% if c.email_address %} · {{ c.email_address }}{% endif %}</dd>
+    <dt>Received</dt><dd>{{ c.date_received|date:"j F Y, H:i" }}</dd>
+    <dt>Status</dt><dd>{{ c.get_status_display }}</dd>
+    <dt>Also deleted</dt><dd>{{ event_count }} history item{{ event_count|pluralize }} (status changes, notes and emails with the client) and its notifications{% if c.is_application and c.document_list %}, plus {{ c.document_list|length }} document{{ c.document_list|length|pluralize }} stored on the website server{% endif %}.</dd>
+  </dl>
+  <p class="muted small">Emails already sent to the client and to research@ are not affected.</p>
+  <form method="post" class="delete-actions">
+    {% csrf_token %}
+    <a class="btn btn-ghost" href="{% url 'portal:detail' c.reference %}">Cancel</a>
+    <button type="submit" class="btn btn-danger">Delete permanently</button>
+  </form>
+</section>
+{% endblock %}

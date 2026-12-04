@@ -748,3 +748,49 @@ class ApplicationTests(TestCase):
             "text": "Here is my proof of residence.", "message_id": "<m1@example.com>",
         }), content_type="application/json", HTTP_X_API_KEY=API_KEY)
         self.assertTrue(resp.json()["matched"])
+
+
+@override_settings(COMPLAINTS_API_KEY=API_KEY, DOCUMENTS_URL="https://files.example.com/complaints-file.php")
+class DeleteTests(TestCase):
+    def setUp(self):
+        self.boss = make_handler("boss", "Administrators")
+        self.handler = make_handler("handler")
+        self.complaint = Complaint.objects.create(client_name="A", email_address="a@example.com", nature_of_complaint="x")
+        from . import services
+
+        services.record_new(self.complaint)
+
+    def test_only_admins_can_delete(self):
+        url = reverse("portal:delete", args=[self.complaint.reference])
+        self.client.force_login(self.handler)
+        self.assertNotContains(self.client.get(reverse("portal:detail", args=[self.complaint.reference])), url)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.assertTrue(Complaint.objects.filter(pk=self.complaint.pk).exists())
+
+    def test_admin_deletes_complaint_with_history(self):
+        url = reverse("portal:delete", args=[self.complaint.reference])
+        self.client.force_login(self.boss)
+        self.assertContains(self.client.get(reverse("portal:detail", args=[self.complaint.reference])), url)
+        page = self.client.get(url)
+        self.assertContains(page, "cannot be undone")
+        resp = self.client.post(url)
+        self.assertRedirects(resp, "/complaints/")
+        self.assertFalse(Complaint.objects.exists())
+        self.assertFalse(Notification.objects.exists())
+
+    def test_admin_deletes_application_and_its_documents(self):
+        from unittest import mock
+
+        self.client.post("/api/applications/", data=json.dumps(APPLICATION), content_type="application/json",
+                         HTTP_X_API_KEY=API_KEY)
+        app = Complaint.objects.get(case_type="application")
+        self.client.force_login(self.boss)
+        with mock.patch("complaints.documents.delete_all", return_value=True) as delete_all:
+            resp = self.client.post(reverse("portal:delete", args=[app.reference]))
+        delete_all.assert_called_once_with(app.reference)
+        self.assertRedirects(resp, "/applications/")
+        self.assertFalse(Complaint.objects.filter(pk=app.pk).exists())
+        enquiry = Complaint.objects.create(case_type="enquiry", client_name="B", email_address="b@example.com",
+                                           nature_of_complaint="?")
+        self.assertRedirects(self.client.post(reverse("portal:delete", args=[enquiry.reference])), "/enquiries/")

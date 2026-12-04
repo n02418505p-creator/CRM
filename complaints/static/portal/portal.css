@@ -606,3 +606,18 @@ label.check input { margin-top: .2rem; accent-color: var(--navy); }
   .doc-actions { width: 100%; }
   .doc-actions .btn { flex: 1; justify-content: center; }
 }
+
+/* Deleting a case (administrators) */
+.head-actions { display: flex; gap: .5rem; flex-wrap: wrap; }
+.btn-danger { background: var(--err); border-color: var(--err); color: #fff; }
+.btn-danger:hover { filter: brightness(1.08); color: #fff; }
+.btn-danger-ghost { background: transparent; border-color: var(--err); color: var(--err); }
+.btn-danger-ghost:hover { background: var(--err); color: #fff; }
+[data-theme="dark"] .btn-danger-ghost { color: #F19C8E; border-color: #C0594A; }
+.delete-card { max-width: 640px; }
+.delete-card h1 { margin: .2rem 0 .6rem; }
+.delete-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+@media (max-width: 600px) {
+  .head-actions { width: 100%; }
+  .head-actions .btn, .delete-actions .btn { flex: 1; justify-content: center; }
+}

@@ -58,3 +58,22 @@ def fetch(reference, stored):
     if len(content) > MAX_BYTES:
         raise DocumentUnavailable("This file is too large to open here.")
     return content
+
+
+def delete_all(reference):
+    """Ask the website server to delete an application's stored documents. Returns True on success."""
+    request = urllib.request.Request(
+        settings.DOCUMENTS_URL,
+        data=json.dumps({"reference": reference, "action": "delete"}).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "X-API-Key": settings.COMPLAINTS_API_KEY,
+            "User-Agent": "MMC-Complaints-Portal/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            return json.loads(response.read(10000) or b"{}").get("ok") is True
+    except Exception:
+        return False

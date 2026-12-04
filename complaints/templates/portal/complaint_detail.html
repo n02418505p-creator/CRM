@@ -15,7 +15,10 @@
       <span>{{ c.days_open }} day{{ c.days_open|pluralize }} {% if c.is_open %}open{% else %}to resolve{% endif %}</span>
     </div>
   </div>
-  <a class="btn btn-bronze" href="{% url 'portal:conversation' c.reference %}#latest">Conversation with client</a>
+  <div class="head-actions">
+    <a class="btn btn-bronze" href="{% url 'portal:conversation' c.reference %}#latest">Conversation with client</a>
+    {% if is_portal_admin %}<a class="btn btn-danger-ghost" href="{% url 'portal:delete' c.reference %}">Delete {{ c.noun }}</a>{% endif %}
+  </div>
 </div>
 
 <div class="grid g-3">

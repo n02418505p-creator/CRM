@@ -1,5 +1,6 @@
 """The MMC complaints portal (staff-facing)."""
 import csv
+import logging
 from datetime import date, datetime, timedelta
 
 from django.conf import settings
@@ -19,6 +20,8 @@ from . import roles, services
 from .admin import EXPORT_COLUMNS, _safe_cell
 from .forms import ComplaintCreateForm, DetailsForm, HandlingForm
 from .models import Complaint, Notification
+
+logger = logging.getLogger(__name__)
 
 OPEN = [Complaint.Status.NEW, Complaint.Status.IN_PROGRESS]
 view_required = permission_required("complaints.view_complaint", raise_exception=True)
@@ -318,6 +321,36 @@ def complaint_new(request):
 
     descriptions = {name: desc for items in SERVICES.values() for name, desc in items if desc}
     return render(request, "portal/complaint_form.html", {"form": form, "service_descriptions": descriptions})
+
+
+@login_required
+@view_required
+def complaint_delete(request, reference):
+    """Administrators only: permanently delete a complaint, enquiry or application."""
+    complaint = get_object_or_404(Complaint, reference=reference)
+    if not roles.is_admin(request.user):
+        raise PermissionDenied
+    list_url = {
+        Complaint.CaseType.ENQUIRY: "portal:enquiries",
+        Complaint.CaseType.APPLICATION: "portal:applications",
+    }.get(complaint.case_type, "portal:list")
+    if request.method == "POST":
+        noun, ref = complaint.noun_title, complaint.reference
+        files_note = ""
+        if complaint.is_application and any(d.get("stored") for d in complaint.document_list):
+            from . import documents
+
+            if not documents.delete_all(ref):
+                files_note = " Its documents could not be removed from the website server, so they are still stored there."
+        logger.info("%s %s deleted by %s", noun, ref, request.user.get_username())
+        complaint.delete()
+        messages.success(request, f"{noun} {ref} has been deleted.{files_note}")
+        return redirect(list_url)
+    return render(request, "portal/complaint_delete.html", {
+        "c": complaint,
+        "nav": list_url.split(":")[1],
+        "event_count": complaint.events.count(),
+    })
 
 
 @login_required
